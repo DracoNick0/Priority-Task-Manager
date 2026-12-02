@@ -224,16 +224,17 @@ class TasksNotifier extends FamilyAsyncNotifier<List<TaskItem>, String> {
     String taskId,
     Future<T> Function() action,
   ) {
-    final previous = _dependencyEditQueues[taskId] ?? Future<void>.value();
+    final queueKey = arg;
+    final previous = _dependencyEditQueues[queueKey] ?? Future<void>.value();
     final operation = previous.then((_) => action());
     final queued = operation.then<void>(
       (_) {},
       onError: (Object _, StackTrace __) {},
     );
-    _dependencyEditQueues[taskId] = queued;
+    _dependencyEditQueues[queueKey] = queued;
     return operation.whenComplete(() {
-      if (identical(_dependencyEditQueues[taskId], queued)) {
-        _dependencyEditQueues.remove(taskId);
+      if (identical(_dependencyEditQueues[queueKey], queued)) {
+        _dependencyEditQueues.remove(queueKey);
       }
     });
   }
