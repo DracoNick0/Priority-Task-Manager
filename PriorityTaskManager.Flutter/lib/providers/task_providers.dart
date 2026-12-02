@@ -62,7 +62,8 @@ class TaskListsNotifier extends AsyncNotifier<List<TaskList>> {
   Future<void> updateList(TaskList list) async {
     final oldLists = state.asData?.value;
     final oldList = oldLists?.where((l) => l.id == list.id).firstOrNull;
-    final isSchedulingChange = oldList == null ||
+    final isSchedulingChange =
+        oldList == null ||
         oldList.workStartMinutes != list.workStartMinutes ||
         oldList.workEndMinutes != list.workEndMinutes ||
         !listEquals(oldList.workDays, list.workDays) ||
@@ -91,8 +92,9 @@ class TaskListsNotifier extends AsyncNotifier<List<TaskList>> {
 /// Tracks scheduling-affecting mutations for a list id (task creation, deletion,
 /// time/constraint edits, completion, etc.). Cosmetic mutations (title, description,
 /// link) do not bump this trigger, filtering out redundant schedule recalculations.
-final schedulingTriggerProvider =
-    StateProvider.family<int, String>((ref, listId) => 0);
+final schedulingTriggerProvider = StateProvider.family<int, String>(
+  (ref, listId) => 0,
+);
 
 /// The currently selected list id, driving which tasks are shown.
 final activeListIdProvider = StateProvider<String?>((ref) => null);
@@ -229,7 +231,7 @@ class TasksNotifier extends FamilyAsyncNotifier<List<TaskItem>, String> {
     final operation = previous.then((_) => action());
     final queued = operation.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     _dependencyEditQueues[queueKey] = queued;
     return operation.whenComplete(() {

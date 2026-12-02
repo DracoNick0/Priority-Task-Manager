@@ -24,6 +24,48 @@
                 "${workspaceFolder}/PriorityTaskManager.API/PriorityTaskManager.API.csproj"
             ],
             "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Run Flutter (Windows)",
+            "type": "shell",
+            "command": "Set-Location -LiteralPath '${workspaceFolder}\\PriorityTaskManager.Flutter'; flutter run -d windows",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "inAgents": true
+        },
+        {
+            "label": "Run API (Cloud, dev seed :5299)",
+            "type": "shell",
+            "command": "$env:ASPNETCORE_ENVIRONMENT = 'Development'; $env:ASPNETCORE_URLS = 'http://127.0.0.1:5299'; dotnet run --project .\\PriorityTaskManager.API --no-launch-profile",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "inAgents": true
+        },
+        {
+            "label": "Run Flutter (Windows, Fly.io prod)",
+            "type": "shell",
+            "command": "Set-Location -LiteralPath '${workspaceFolder}\\PriorityTaskManager.Flutter'; flutter run -d windows --dart-define=API_BASE_URL=https://tpm-api.fly.dev",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-Command"]
+                }
+            },
+            "problemMatcher": [],
+            "inAgents": true
         }
     ]
 }

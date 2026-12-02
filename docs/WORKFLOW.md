@@ -57,7 +57,18 @@ The Flutter client computes schedules by calling a separately-running `PriorityT
 ```bash
 dotnet run --project PriorityTaskManager.API --no-launch-profile
 ```
-Set `ASPNETCORE_URLS` to `http://127.0.0.1:5299` to match the Flutter client's default, and `ASPNETCORE_ENVIRONMENT=Development` to enable dev account seeding (`free@dev.local` / `subscriber@dev.local`, see `PriorityTaskManager.API/Dev/DevAccountSeeder.cs`) for manual login testing. In VS Code, use the "API (Cloud, dev seed :5299)" launch config, or the "API + Flutter (Windows)" compound to start both together with debugging.
+
+The API requires a JWT signing key when using its Postgres-backed configuration. The `UserSecretsId` in `PriorityTaskManager.API.csproj` is safe to commit and is already configured, so contributors do not need to run `dotnet user-secrets init`. Set a local development key once per machine (PowerShell, from the repository root):
+
+```powershell
+$jwtKey = Read-Host "JWT signing key"
+dotnet user-secrets set "Jwt:Key" $jwtKey --project .\PriorityTaskManager.API\PriorityTaskManager.API.csproj
+Remove-Variable jwtKey
+```
+
+The key is stored in the current user's .NET Secret Manager store, outside the repository. User Secrets are for development and are not encrypted; never commit the key. Production keys belong in Fly.io secrets as described below.
+
+Set `ASPNETCORE_URLS` to `http://127.0.0.1:5299` to match the Flutter client's default, and `ASPNETCORE_ENVIRONMENT=Development` to enable dev account seeding (`free@dev.local` / `subscriber@dev.local`, see `PriorityTaskManager.API/Dev/DevAccountSeeder.cs`) for manual login testing. The Agent Run task "Run API (Cloud, dev seed :5299)" sets these variables automatically. In VS Code, use the "API (Cloud, dev seed :5299)" launch config, or the "API + Flutter (Windows)" compound to start both together with debugging.
 
 **Run the Flutter client:**
 ```bash
