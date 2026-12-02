@@ -26,7 +26,8 @@ namespace PriorityTaskManager.API.Tasks
 		TaskProgressionMode ProgressionMode = TaskProgressionMode.RollForwardKeepBacklog,
 		int RequiredCompletions = 1,
 		bool ShowMissedIndicator = true,
-		bool TrackStreak = false);
+		bool TrackStreak = false,
+		bool IsCompleted = false);
 
 	/// <summary>Response body representing a concrete recurring task occurrence.</summary>
 	public record TaskOccurrenceResponse(
@@ -290,6 +291,7 @@ namespace PriorityTaskManager.API.Tasks
 		{
 			var task = request.ToNewTaskItem();
 			task.Id = id;
+			task.IsCompleted = request.IsCompleted;
 			return task;
 		}
 	}

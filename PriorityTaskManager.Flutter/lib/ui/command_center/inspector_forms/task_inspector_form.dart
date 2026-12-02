@@ -157,58 +157,54 @@ class _TaskInspectorFormState extends ConsumerState<TaskInspectorForm> {
     required bool add,
   }) async {
     final provider = tasksProvider(widget.listId);
-    final tasks = ref.read(provider).asData?.value;
-    final dependent = _taskById(tasks, dependentId);
-    final prerequisite = _taskById(tasks, prerequisiteId);
-    if (tasks == null ||
-        dependent == null ||
-        dependent.listId != widget.listId ||
-        dependent.recurrenceRule != null ||
-        dependent.isRecurringOccurrence ||
-        (add &&
-            (prerequisite == null ||
-                prerequisite.listId != widget.listId ||
-                prerequisite.recurrenceRule != null ||
-                prerequisite.isRecurringOccurrence))) {
-      _dependencyWarning('Only one-off tasks in this list can be linked.');
-      return;
-    }
-    if (add &&
-        DependencyGraphBuilder.wouldCreateCycle(
-          tasks,
-          taskId: dependentId,
-          proposedDependencyId: prerequisiteId,
-        )) {
-      _dependencyWarning('This link would create a circular dependency.');
-      return;
-    }
-    final alreadyLinked = dependent.dependencies.contains(prerequisiteId);
-    if (alreadyLinked == add) {
-      _dependencyWarning(
-        add ? 'These tasks are already linked.' : 'This link no longer exists.',
-      );
-      return;
-    }
-
     _preserveDraftAfterDependencyChange = true;
     try {
       await ref
           .read(provider.notifier)
-          .updateTask(
-            dependent.copyWith(
-              dependencies: add
-                  ? [...dependent.dependencies, prerequisiteId]
-                  : dependent.dependencies
-                        .where((id) => id != prerequisiteId)
-                        .toList(),
-            ),
-          );
+          .updateTaskDependencies(dependentId, (dependent, tasks) {
+            final prerequisite = _taskById(tasks, prerequisiteId);
+            if (dependent.listId != widget.listId ||
+                dependent.recurrenceRule != null ||
+                dependent.isRecurringOccurrence ||
+                (add &&
+                    (prerequisite == null ||
+                        prerequisite.listId != widget.listId ||
+                        prerequisite.recurrenceRule != null ||
+                        prerequisite.isRecurringOccurrence))) {
+              throw StateError('Only one-off tasks in this list can be linked.');
+            }
+            if (add &&
+                DependencyGraphBuilder.wouldCreateCycle(
+                  tasks,
+                  taskId: dependentId,
+                  proposedDependencyId: prerequisiteId,
+                )) {
+              throw StateError(
+                'This link would create a circular dependency.',
+              );
+            }
+            final alreadyLinked = dependent.dependencies.contains(
+              prerequisiteId,
+            );
+            if (alreadyLinked == add) {
+              throw StateError(
+                add
+                    ? 'These tasks are already linked.'
+                    : 'This link no longer exists.',
+              );
+            }
+            return add
+                ? [...dependent.dependencies, prerequisiteId]
+                : dependent.dependencies
+                      .where((id) => id != prerequisiteId)
+                      .toList();
+          });
       if (!mounted) return;
       ref.read(appNotificationProvider.notifier).state = AppNotification(
         add ? 'Dependency linked' : 'Dependency removed',
         icon: add ? Icons.link : Icons.link_off,
       );
-    } on Exception catch (error) {
+    } catch (error) {
       _preserveDraftAfterDependencyChange = false;
       if (!mounted) return;
       _dependencyWarning('Could not update dependency: $error');
@@ -781,6 +777,27 @@ class _TaskInspectorFormState extends ConsumerState<TaskInspectorForm> {
   }
 
   Future<void> _save(TaskItem? existing) async {
+    if (existing == null ||
+        existing.isRecurringOccurrence ||
+        existing.recurrenceRule != null) {
+      await _saveTask(existing);
+      return;
+    }
+
+    try {
+      await ref
+          .read(tasksProvider(widget.listId).notifier)
+          .withTaskDependencyEdits(
+            existing.id,
+            (task) => _saveTask(task),
+          );
+    } catch (error) {
+      if (!mounted) return;
+      _dependencyWarning('Could not save task: $error');
+    }
+  }
+
+  Future<void> _saveTask(TaskItem? existing) async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       setState(() => _titleError = _titleRequiredWarning);
@@ -834,6 +851,10 @@ class _TaskInspectorFormState extends ConsumerState<TaskInspectorForm> {
     }
     for (final id in dependencyIds) {
       final prerequisite = _taskById(latestTasks, id);
+      if (prerequisite == null &&
+          existing?.dependencies.contains(id) == true) {
+        continue;
+      }
       if (prerequisite == null ||
           prerequisite.listId != widget.listId ||
           prerequisite.recurrenceRule != null ||
@@ -939,7 +960,7 @@ class _TaskInspectorFormState extends ConsumerState<TaskInspectorForm> {
           ),
         );
       }
-    } on Exception catch (error) {
+    } catch (error) {
       if (!mounted) return;
       _dependencyWarning('Could not save task: $error');
       return;

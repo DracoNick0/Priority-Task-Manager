@@ -495,6 +495,31 @@ void main() {
       },
     );
 
+    test('updateTask sends the task completion state', () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/api/tasks/task-1');
+        expect(
+          jsonDecode(request.body) as Map<String, dynamic>,
+          containsPair('isCompleted', true),
+        );
+        return http.Response('', 204);
+      });
+      final repository = ApiTaskRepository(
+        authToken: 'test-token',
+        httpClient: client,
+      );
+
+      await repository.updateTask(
+        TaskItem(
+          id: 'task-1',
+          listId: 'list-1',
+          title: 'Completed task',
+          isCompleted: true,
+        ),
+      );
+    });
+
     test('addTask sends recurring-task configuration', () async {
       late Map<String, dynamic> body;
       final repository = ApiTaskRepository(

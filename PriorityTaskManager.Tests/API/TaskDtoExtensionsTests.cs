@@ -31,6 +31,30 @@ namespace PriorityTaskManager.Tests.API
         }
 
         [Fact]
+        public void ToUpdatedTaskItem_MapsCompletionStateFromRequest()
+        {
+            var request = new TaskRequest(
+                "Review proposal",
+                null,
+                Guid.NewGuid(),
+                5,
+                null,
+                null,
+                TimeSpan.FromHours(1),
+                new List<Guid>(),
+                false,
+                1,
+                0,
+                null,
+                null,
+                IsCompleted: true);
+
+            var task = request.ToUpdatedTaskItem(Guid.NewGuid());
+
+            Assert.True(task.IsCompleted);
+        }
+
+        [Fact]
         public void ToNewTaskItem_MapsRecurringTaskSettings()
         {
             var rule = new DailyIntervalRecurrenceRule

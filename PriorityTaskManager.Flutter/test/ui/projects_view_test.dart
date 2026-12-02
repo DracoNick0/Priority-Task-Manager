@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -61,6 +62,8 @@ class _MemoryTasksNotifier extends TasksNotifier {
   _MemoryTasksNotifier(this.items);
 
   final List<TaskItem> items;
+  bool failUpdates = false;
+  Completer<void>? updateGate;
 
   @override
   Future<List<TaskItem>> build(String arg) async => List.of(items);
@@ -75,6 +78,9 @@ class _MemoryTasksNotifier extends TasksNotifier {
 
   @override
   Future<void> updateTask(TaskItem task) async {
+    if (failUpdates) throw StateError('The update failed.');
+    final gate = updateGate;
+    if (gate != null) await gate.future;
     final index = items.indexWhere((item) => item.id == task.id);
     items[index] = task;
     ref.invalidateSelf();
@@ -609,6 +615,53 @@ void main() {
     expect(tasks[2].dependencies, containsAll(['A', 'B']));
     expect(find.byKey(const ValueKey('project-link-C-A')), findsOneWidget);
     await mouse.removePointer();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('serialized dependency edits preserve consecutive removals', (
+    tester,
+  ) async {
+    final tasks = [
+      _task('A'),
+      _task('B'),
+      _task('C', dependencies: ['A', 'B']),
+    ];
+    final container = await _pumpProjects(tester, tasks);
+    final notifier = container.read(tasksProvider('list-1').notifier);
+
+    await Future.wait([
+      notifier.updateTaskDependencies('C', (task, _) {
+        return task.dependencies.where((id) => id != 'A').toList();
+      }),
+      notifier.updateTaskDependencies('C', (task, _) {
+        return task.dependencies.where((id) => id != 'B').toList();
+      }),
+    ]);
+
+    expect(tasks[2].dependencies, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dependency update StateError is reported to the user', (
+    tester,
+  ) async {
+    final tasks = [_task('A'), _task('B')];
+    final container = await _pumpProjects(tester, tasks);
+    (container.read(tasksProvider('list-1').notifier) as _MemoryTasksNotifier)
+        .failUpdates = true;
+
+    final gesture = await _startTaskDrag(tester, 'B', null);
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('project-drop-A-null'))),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(appNotificationProvider)!.message,
+      contains('Could not link tasks'),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1604,6 +1657,50 @@ void main() {
     },
   );
 
+  testWidgets('inspector Save waits for pending dependency edits', (
+    tester,
+  ) async {
+    final tasks = [_task('A'), _task('B', dependencies: ['A'])];
+    final container = await _pumpProjects(tester, tasks, withInspector: true);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('project-task-B-2')),
+        matching: find.text('B'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final notifier =
+        container.read(tasksProvider('list-1').notifier) as _MemoryTasksNotifier;
+    final updateGate = Completer<void>();
+    notifier.updateGate = updateGate;
+
+    final chip = find.byKey(const ValueKey('prerequisite-chip-A'));
+    await tester.ensureVisible(chip);
+    await tester.tapAt(
+      tester.getCenter(chip) + Offset(tester.getSize(chip).width / 2 - 14, 0),
+    );
+    await tester.pump();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Title',
+      ),
+      'Edited B',
+    );
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+
+    expect(tasks[1].title, 'B');
+    expect(tasks[1].dependencies, ['A']);
+    updateGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(tasks[1].title, 'Edited B');
+    expect(tasks[1].dependencies, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('inspector can remove a missing prerequisite reference', (
     tester,
   ) async {
@@ -1629,6 +1726,35 @@ void main() {
 
     expect(tasks.single.dependencies, isEmpty);
     expect(chip, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('inspector saves edits with an unchanged missing prerequisite', (
+    tester,
+  ) async {
+    final tasks = [_task('Orphan', dependencies: ['archived-prerequisite'])];
+    await _pumpProjects(tester, tasks, withInspector: true);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('project-task-Orphan-null')),
+        matching: find.text('Orphan'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Title',
+      ),
+      'Edited orphan',
+    );
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(tasks.single.title, 'Edited orphan');
+    expect(tasks.single.dependencies, ['archived-prerequisite']);
     expect(tester.takeException(), isNull);
   });
 

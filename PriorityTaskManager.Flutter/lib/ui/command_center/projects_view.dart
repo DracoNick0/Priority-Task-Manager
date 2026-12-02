@@ -106,11 +106,15 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
     try {
       await container
           .read(provider.notifier)
-          .updateTask(
-            dependent.copyWith(
-              dependencies: [...dependent.dependencies, prerequisiteId],
-            ),
-          );
+          .updateTaskDependencies(dependentId, (latest, latestTasks) {
+            final latestError = _dropLinkError(
+              latestTasks,
+              dependentId,
+              prerequisiteId,
+            );
+            if (latestError != null) throw StateError(latestError);
+            return [...latest.dependencies, prerequisiteId];
+          });
       container.read(appNotificationProvider.notifier).state = AppNotification(
         '${dependent.title} now waits on ${prerequisite.title}',
         icon: Icons.link,
@@ -132,16 +136,17 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
           try {
             await container
                 .read(provider.notifier)
-                .updateTask(
-                  latest.copyWith(
-                    dependencies: latest.dependencies
-                        .where((id) => id != prerequisiteId)
-                        .toList(),
-                  ),
-                );
+                .updateTaskDependencies(dependentId, (current, _) {
+                  if (!current.dependencies.contains(prerequisiteId)) {
+                    throw StateError('The dependency changed.');
+                  }
+                  return current.dependencies
+                      .where((id) => id != prerequisiteId)
+                      .toList();
+                });
             container.read(appNotificationProvider.notifier).state =
                 const AppNotification('Link undone', icon: Icons.link_off);
-          } on Exception catch (error) {
+          } catch (error) {
             container
                 .read(appNotificationProvider.notifier)
                 .state = AppNotification(
@@ -151,7 +156,7 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
           }
         },
       );
-    } on Exception catch (error) {
+    } catch (error) {
       container.read(appNotificationProvider.notifier).state = AppNotification(
         'Could not link tasks: $error',
         icon: Icons.error_outline,
@@ -174,53 +179,50 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
       );
       return;
     }
-    final previousDependencies = List<String>.of(current.dependencies);
+    late List<String> previousDependencies;
     try {
       await container
           .read(provider.notifier)
-          .updateTask(current.copyWith(dependencies: []));
+          .updateTaskDependencies(taskId, (latest, _) {
+            if (!_isOneOff(latest) || latest.dependencies.isEmpty) {
+              throw StateError('The task links changed.');
+            }
+            previousDependencies = List<String>.of(latest.dependencies);
+            return [];
+          });
       container.read(appNotificationProvider.notifier).state = AppNotification(
         '${current.title} detached from its prerequisites',
         icon: Icons.link_off,
         actionLabel: 'Undo',
         onAction: () async {
-          final latestTasks = container.read(provider).asData?.value;
-          final latest = _taskById(latestTasks, taskId);
-          if (latestTasks == null ||
-              latest == null ||
-              !_isOneOff(latest) ||
-              previousDependencies.any((id) {
-                final prerequisite = _taskById(latestTasks, id);
-                return prerequisite == null ||
-                    !_isOneOff(prerequisite) ||
-                    (!latest.dependencies.contains(id) &&
-                        DependencyGraphBuilder.wouldCreateCycle(
-                          latestTasks,
-                          taskId: taskId,
-                          proposedDependencyId: id,
-                        ));
-              })) {
-            container
-                .read(appNotificationProvider.notifier)
-                .state = const AppNotification(
-              'Could not restore these links; the tasks or dependencies changed.',
-              icon: Icons.error_outline,
-            );
-            return;
-          }
-          final restored = [
-            ...previousDependencies,
-            ...latest.dependencies.where(
-              (id) => !previousDependencies.contains(id),
-            ),
-          ];
           try {
             await container
                 .read(provider.notifier)
-                .updateTask(latest.copyWith(dependencies: restored));
+                .updateTaskDependencies(taskId, (current, currentTasks) {
+                  if (!_isOneOff(current) ||
+                      previousDependencies.any((id) {
+                        final prerequisite = _taskById(currentTasks, id);
+                        return prerequisite == null ||
+                            !_isOneOff(prerequisite) ||
+                            (!current.dependencies.contains(id) &&
+                                DependencyGraphBuilder.wouldCreateCycle(
+                                  currentTasks,
+                                  taskId: taskId,
+                                  proposedDependencyId: id,
+                                ));
+                      })) {
+                    throw StateError('The task links changed.');
+                  }
+                  return [
+                    ...previousDependencies,
+                    ...current.dependencies.where(
+                      (id) => !previousDependencies.contains(id),
+                    ),
+                  ];
+                });
             container.read(appNotificationProvider.notifier).state =
                 const AppNotification('Links restored', icon: Icons.link);
-          } on Exception catch (error) {
+          } catch (error) {
             container
                 .read(appNotificationProvider.notifier)
                 .state = AppNotification(
@@ -230,7 +232,7 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
           }
         },
       );
-    } on Exception catch (error) {
+    } catch (error) {
       container.read(appNotificationProvider.notifier).state = AppNotification(
         'Could not detach task: $error',
         icon: Icons.error_outline,
@@ -262,13 +264,16 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
     try {
       await container
           .read(provider.notifier)
-          .updateTask(
-            dependent.copyWith(
-              dependencies: dependent.dependencies
-                  .where((id) => id != prerequisiteId)
-                  .toList(),
-            ),
-          );
+          .updateTaskDependencies(dependentId, (latest, latestTasks) {
+            if (!_isOneOff(latest) ||
+                _taskById(latestTasks, prerequisiteId) == null ||
+                !latest.dependencies.contains(prerequisiteId)) {
+              throw StateError('The dependency changed.');
+            }
+            return latest.dependencies
+                .where((id) => id != prerequisiteId)
+                .toList();
+          });
       container.read(appNotificationProvider.notifier).state = AppNotification(
         '${dependent.title} no longer waits on ${prerequisite.title}',
         icon: Icons.link_off,
@@ -299,14 +304,22 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
           try {
             await container
                 .read(provider.notifier)
-                .updateTask(
-                  latest.copyWith(
-                    dependencies: [...latest.dependencies, prerequisiteId],
-                  ),
-                );
+                .updateTaskDependencies(dependentId, (current, currentTasks) {
+                  if (!_isOneOff(current) ||
+                      _taskById(currentTasks, prerequisiteId) == null ||
+                      current.dependencies.contains(prerequisiteId) ||
+                      DependencyGraphBuilder.wouldCreateCycle(
+                        currentTasks,
+                        taskId: dependentId,
+                        proposedDependencyId: prerequisiteId,
+                      )) {
+                    throw StateError('The tasks or dependency changed.');
+                  }
+                  return [...current.dependencies, prerequisiteId];
+                });
             container.read(appNotificationProvider.notifier).state =
                 const AppNotification('Link restored', icon: Icons.link);
-          } on Exception catch (error) {
+          } catch (error) {
             container
                 .read(appNotificationProvider.notifier)
                 .state = AppNotification(
@@ -316,7 +329,7 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
           }
         },
       );
-    } on Exception catch (error) {
+    } catch (error) {
       container.read(appNotificationProvider.notifier).state = AppNotification(
         'Could not unlink tasks: $error',
         icon: Icons.error_outline,
@@ -366,17 +379,21 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
     try {
       await ref
           .read(provider.notifier)
-          .updateTask(
-            dependent.copyWith(
-              dependencies: [...dependent.dependencies, prerequisiteId],
-            ),
-          );
+          .updateTaskDependencies(dependentId, (latest, latestTasks) {
+            final latestError = _dropLinkError(
+              latestTasks,
+              dependentId,
+              prerequisiteId,
+            );
+            if (latestError != null) throw StateError(latestError);
+            return [...latest.dependencies, prerequisiteId];
+          });
       if (!mounted) return;
       ref.read(appNotificationProvider.notifier).state = AppNotification(
         '${dependent.title} now waits on ${prerequisite.title}',
         icon: Icons.link,
       );
-    } on Exception catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ref.read(appNotificationProvider.notifier).state = AppNotification(
         'Could not link tasks: $error',
@@ -433,7 +450,7 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
         '${current.title} ${isGuest ? 'deleted' : 'archived'}',
         icon: isGuest ? Icons.delete_outline : Icons.archive_outlined,
       );
-    } on Exception catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ref.read(appNotificationProvider.notifier).state = AppNotification(
         'Could not ${isGuest ? 'delete' : 'archive'} task: $error',
@@ -582,7 +599,7 @@ class _ProjectsViewState extends ConsumerState<ProjectsView> {
               completed ? 'Task completed' : 'Task reopened',
               icon: completed ? Icons.task_alt : Icons.undo,
             );
-          } on Exception catch (error) {
+          } catch (error) {
             if (!context.mounted) return;
             ref.read(appNotificationProvider.notifier).state = AppNotification(
               'Could not update task: $error',

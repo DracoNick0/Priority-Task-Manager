@@ -204,7 +204,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                   onPressed: () async {
                     try {
                       await notification.onAction!();
-                    } on Exception catch (error) {
+                    } catch (error) {
                       if (!context.mounted) return;
                       ref
                           .read(appNotificationProvider.notifier)

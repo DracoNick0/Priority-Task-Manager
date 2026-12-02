@@ -104,6 +104,8 @@ final tasksProvider =
     );
 
 class TasksNotifier extends FamilyAsyncNotifier<List<TaskItem>, String> {
+  final Map<String, Future<void>> _dependencyEditQueues = {};
+
   @override
   Future<List<TaskItem>> build(String arg) async {
     final repository = await ref.watch(taskRepositoryProvider.future);
@@ -188,6 +190,52 @@ class TasksNotifier extends FamilyAsyncNotifier<List<TaskItem>, String> {
     if (isSchedulingChange) {
       _bumpSchedulingTrigger();
     }
+  }
+
+  Future<void> updateTaskDependencies(
+    String taskId,
+    List<String> Function(TaskItem task, List<TaskItem> tasks) update,
+  ) {
+    return _queueDependencyEdit(taskId, () async {
+      final tasks = state.asData?.value ?? await future;
+      final task = tasks.where((item) => item.id == taskId).firstOrNull;
+      if (task == null) {
+        throw StateError('The task is no longer available.');
+      }
+      await updateTask(task.copyWith(dependencies: update(task, tasks)));
+    });
+  }
+
+  Future<T> withTaskDependencyEdits<T>(
+    String taskId,
+    Future<T> Function(TaskItem task) action,
+  ) {
+    return _queueDependencyEdit(taskId, () async {
+      final tasks = state.asData?.value ?? await future;
+      final task = tasks.where((item) => item.id == taskId).firstOrNull;
+      if (task == null) {
+        throw StateError('The task is no longer available.');
+      }
+      return action(task);
+    });
+  }
+
+  Future<T> _queueDependencyEdit<T>(
+    String taskId,
+    Future<T> Function() action,
+  ) {
+    final previous = _dependencyEditQueues[taskId] ?? Future<void>.value();
+    final operation = previous.then((_) => action());
+    final queued = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    _dependencyEditQueues[taskId] = queued;
+    return operation.whenComplete(() {
+      if (identical(_dependencyEditQueues[taskId], queued)) {
+        _dependencyEditQueues.remove(taskId);
+      }
+    });
   }
 
   Future<TaskItem> getTaskOccurrence({
