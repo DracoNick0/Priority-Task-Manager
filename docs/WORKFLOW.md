@@ -14,7 +14,7 @@ This document outlines the standard workflow for contributing to the Priority Ta
 When using AI tools (GitHub Copilot, etc.) to contribute to this project:
 
 1.  **Reference Definitions**: Use the terms defined in `ARCHITECTURE.md` (e.g., "Ask the TaskRankingStage to...", not "Ask the thing that puts tasks on the calendar").
-2.  **Consult Documentation First**: As per `copilot.instructions.md`, always ask the AI to verify its plan against `ARCHITECTURE.md` and `STATUS.md`.
+2.  **Consult Documentation First**: Follow [the repository Copilot instructions](../.github/copilot-instructions.md) and review [ARCHITECTURE.md](ARCHITECTURE.md) and [STATUS.md](STATUS.md) before implementation.
 3.  **Update Documentation**: If you or the AI refactor code, you **must** update the corresponding documentation. The AI is instructed to help with this.
 4.  **Testing**: Use focused tests for deterministic core behavior and deterministic scenario-based invariant tests for scheduling algorithms (see `TESTING_STRATEGY.md`).
 

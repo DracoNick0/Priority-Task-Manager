@@ -16,6 +16,7 @@ applyTo: '**'
 
 ## Documentation
 - Follow `docs/DOC_INDEX.md` and `docs/DOCUMENTATION_STANDARDS.md`; update only the canonical owner and use valid relative links.
+- Update relevant canonical documentation when changes affect user-visible behavior, architecture, testing expectations, or workflow.
 - Keep `docs/STATUS.md` user-observable: do not put internal implementation details or backlog there. Track planned work in GitHub Issues.
 
 ## GitHub Issues
@@ -27,4 +28,4 @@ applyTo: '**'
 - Changes under `PriorityTaskManager.API/` or `PriorityTaskManager/` that affect the hosted API are not live until Fly.io is redeployed; flag this when relevant and follow `docs/WORKFLOW.md`. If hosted API behavior seems stale, check Fly releases before assuming a code defect.
 
 ## Code Conventions
-- Follow existing patterns and use descriptive names. Add XML documentation to public C# members; comment only non-obvious reasoning.
+- Follow existing project patterns. Add XML documentation to public C# members.
